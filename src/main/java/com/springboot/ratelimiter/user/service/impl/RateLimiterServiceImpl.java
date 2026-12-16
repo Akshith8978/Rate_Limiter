@@ -4,18 +4,23 @@ import com.springboot.ratelimiter.user.service.RateLimiterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
-import java.util.concurrent.TimeUnit;
+import java.util.List;
 
-/**
- * Service class named {@link RateLimiterServiceImpl} implementing for rate limiting operations using Redis.
- * This service checks if the current request is allowed based on configured rate limiting rules.
- */
 @Service
 @RequiredArgsConstructor
 public class RateLimiterServiceImpl implements RateLimiterService {
+
+    private static final DefaultRedisScript<Long> INCREMENT_SCRIPT = new DefaultRedisScript<>(
+            "local current = redis.call('INCR', KEYS[1]) " +
+            "if tonumber(current) == 1 then " +
+            "    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) " +
+            "end " +
+            "return current",
+            Long.class
+    );
 
     private final RedisTemplate<String, Object> redisTemplate;
 
@@ -25,28 +30,16 @@ public class RateLimiterServiceImpl implements RateLimiterService {
     @Value("${rate.limiter.time.window.seconds}")
     private int TIME_WINDOW_IN_SECONDS;
 
-    /**
-     * Checks if the current request is allowed based on rate limiting rules.
-     *
-     * @return true if the request is allowed, false otherwise
-     */
     @Override
     public boolean isAllowed() {
-
-        String key = "rate_limiter:" + "user_creation";
-        ValueOperations<String, Object> valueOperations = redisTemplate.opsForValue();
-
-        Integer currentCount = (Integer) valueOperations.get(key);
-        if (currentCount == null) {
-            valueOperations.set(key, 1, TIME_WINDOW_IN_SECONDS, TimeUnit.SECONDS);
-            return true;
-        } else if (currentCount < MAX_REQUESTS) {
-            valueOperations.increment(key);
-            return true;
-        } else {
-            return false;
-        }
-
+        return isAllowed("global");
     }
 
+    @Override
+    public boolean isAllowed(String clientKey) {
+        String normalizedKey = (clientKey == null || clientKey.isBlank()) ? "global" : clientKey.trim();
+        String key = "rate_limiter:" + normalizedKey;
+        Long count = redisTemplate.execute(INCREMENT_SCRIPT, List.of(key), TIME_WINDOW_IN_SECONDS);
+        return count != null && count <= MAX_REQUESTS;
+    }
 }
