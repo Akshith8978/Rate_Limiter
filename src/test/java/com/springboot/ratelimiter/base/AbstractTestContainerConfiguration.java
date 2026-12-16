@@ -41,8 +41,8 @@ class AbstractTestContainerConfiguration {
         dynamicPropertyRegistry.add("spring.datasource.username", MYSQL_CONTAINER::getUsername);
         dynamicPropertyRegistry.add("spring.datasource.password", MYSQL_CONTAINER::getPassword);
         dynamicPropertyRegistry.add("spring.datasource.url", MYSQL_CONTAINER::getJdbcUrl);
-        System.setProperty("spring.redis.host", redisContainer.getHost());
-        System.setProperty("spring.redis.port", redisContainer.getFirstMappedPort().toString());
+        dynamicPropertyRegistry.add("spring.data.redis.host", redisContainer::getHost);
+        dynamicPropertyRegistry.add("spring.data.redis.port", () -> redisContainer.getFirstMappedPort().toString());
     }
 
 }
