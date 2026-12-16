@@ -25,4 +25,4 @@ jobs:
       - name: Run Maven tests
         run: |
           chmod +x mvnw
-          ./mvnw test -Dtest="!GlobalExceptionHandlerTest,!UserControllerTest"
+          ./mvnw test
